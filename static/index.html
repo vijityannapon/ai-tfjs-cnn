@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CNN Lab — RGB convolution &amp; training</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600&amp;family=Noto+Sans+Thai:wght@400;600&amp;display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./style.css?v=2" />
+    <script defer src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+    <script defer src="./app.js?v=2"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>
+          <span class="t">CNN — Convolutional Neural Networks</span>
+          <span class="en" lang="en">&nbsp;(spatial filters &amp; tiny classifier)</span>
+        </h1>
+        <p class="lead">
+          โซนแรก: ดูการทำงานของ<strong> Convolution</strong> กับเมทริกซ์ความถี่ (feature map) หลัง ReLU / Max-pool
+          โซนสอง: เทรน<strong> CNN เล็ก</strong> บนภาพสี <strong>RGB 3 ช่อง</strong> แยก “ลายแนวนอน” vs “แนวตั้ง” พร้อมโทนสีต่างกัน (เหมือนงานภาพจริงที่ conv เห็นหลายแผนที่พร้อมกัน)
+          <span class="lead-en" lang="en">
+            Runs in your browser with TensorFlow.js; no server-side GPU.
+          </span>
+        </p>
+      </header>
+
+      <div class="grid-2">
+        <section class="panel">
+          <h2><span class="t">โปรแกรมทดลองคอนโวลูชัน</span><span class="en" lang="en">&nbsp;(Convolution playground)</span></h2>
+          <p class="muted small">
+            ภาพนำเข้า <strong>16×16 RGB</strong> (ขยายให้เห็นพิกเซล) — kernel ชุดเดียวบนทั้ง R,G,B แล้ว<strong>รวม</strong> เป็นผลแผนที่หนึ่งช่อง (ความเข้ากันร่วมของสามสีในแผนที่เทา)
+          </p>
+          <div class="row-btns">
+            <button type="button" class="ghost" id="patH">ลายแนวนอน</button>
+            <button type="button" class="ghost" id="patV">ลายแนวตั้ง</button>
+            <button type="button" class="ghost" id="patEdge">ขอบมุม</button>
+            <button type="button" class="ghost" id="patNoise">สุ่ม</button>
+          </div>
+          <label class="field"
+            ><span class="lbl">Kernel preset <span lang="en">(3×3)</span></span>
+            <select id="kernelPreset">
+              <option value="sobel_x">Sobel X (เน้นแนวตั้ง)</option>
+              <option value="sobel_y">Sobel Y (เน้นแนวนอน)</option>
+              <option value="laplace">Laplacian (ขอบ)</option>
+              <option value="blur">กล่องเฉลี่ย / blur</option>
+              <option value="sharpen">sharpen</option>
+              <option value="identity">Identity</option>
+            </select></label
+          >
+          <label class="field lbl-inline">
+            <input type="checkbox" id="reluAfterConv" checked />
+            <span>ReLU หลัง conv</span>
+          </label>
+          <label class="field lbl-inline">
+            <input type="checkbox" id="showPool" checked />
+            <span>แสดง Max-pool 2×2 หลัง conv</span>
+          </label>
+          <div class="row-btns">
+            <button type="button" class="primary" id="btnApplyConv">ประยุกต์ conv</button>
+          </div>
+          <div class="canv-grid">
+            <div>
+              <div class="cap">นำเข้า 16×16 RGB</div>
+              <div class="canvas-wrap">
+                <canvas id="cIn" width="256" height="256"></canvas>
+              </div>
+            </div>
+            <div>
+              <div class="cap">ผลคอนโวลูชัน (+ ReLU ถ้าเปิด)</div>
+              <div class="canvas-wrap">
+                <canvas id="cConv" width="256" height="256"></canvas>
+              </div>
+            </div>
+            <div>
+              <div class="cap">Max-pool <span lang="en">(if enabled)</span></div>
+              <div class="canvas-wrap">
+                <canvas id="cPool" width="256" height="256"></canvas>
+              </div>
+            </div>
+          </div>
+          <details class="kernel-details">
+            <summary>Kernel ดิบ <span lang="en">(3×3 — เดียวกันบน R,G,B)</span></summary>
+            <div id="kernelGrid" class="kgrid"></div>
+          </details>
+        </section>
+
+        <section class="panel">
+          <h2><span class="t">CNN จำแนกภาพ</span><span class="en" lang="en">&nbsp;(Tiny CNN classifier)</span></h2>
+          <p class="muted small">
+            ชั้น Conv (รับ<strong> RGB</strong>) → MaxPool ×2 → Flatten → Dense จำแนก <strong>ลายแนวนอน vs แนวตั้ง</strong> — ภาพ 28×28×3
+          </p>
+          <label class="field"
+            ><span class="lbl">ขนาดชุดฝึกแบบสุ่ม <span lang="en">(# samples)</span></span>
+            <input type="range" id="nSamples" min="400" max="6000" step="200" value="1800" /></label
+          >
+          <div class="pill" id="nSamplesVal">1800</div>
+          <label class="field"
+            ><span class="lbl">Learning rate</span>
+            <input type="range" id="lrSlide" min="1" max="60" step="1" value="28" /></label
+          >
+          <div class="pill" id="lrVal"></div>
+          <label class="field"
+            ><span class="lbl">Epochs</span>
+            <input type="range" id="epochs" min="20" max="300" step="10" value="120" /></label
+          >
+          <div class="pill" id="epochsVal">120</div>
+          <div class="row-btns train-row">
+            <button type="button" class="primary" id="btnTrain">เริ่มเทรน</button>
+            <button type="button" class="ghost" id="btnStop" disabled>หยุด</button>
+            <button type="button" class="ghost" id="btnSynthTest">ภาพทดสอบ</button>
+          </div>
+          <p class="muted small" id="trainHint"></p>
+          <div class="stats-mini">
+            <div class="stat"><span class="sl">Loss</span> <span class="sv" id="statLoss">—</span></div>
+            <div class="stat"><span class="sl">Acc train</span> <span class="sv" id="statAcc">—</span></div>
+            <div class="stat"><span class="sl">สถานะ</span> <span class="sv tiny" id="statStatus">idle</span></div>
+          </div>
+          <div class="cap tops">ภาพสังเคราะห์ + ความประมาณคลาส 1 (แนวตั้ง)</div>
+          <div class="thumb-row" id="thumbRow"></div>
+        </section>
+      </div>
+
+      <section class="panel stats-panel">
+        <h2><span class="t">โค้ง loss</span><span class="en" lang="en">&nbsp;(training loss)</span></h2>
+        <canvas id="lossCanvas" width="720" height="180" aria-label="loss"></canvas>
+      </section>
+    </main>
+  </body>
+</html>

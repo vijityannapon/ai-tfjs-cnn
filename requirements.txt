@@ -1,0 +1,2 @@
+# Browser lab only — TensorFlow.js from CDN.
+# Run: python3 serve.py  → http://127.0.0.1:8792/
